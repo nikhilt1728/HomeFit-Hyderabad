@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { Building2 } from 'lucide-react';
+import { TopLevelLink } from '@/components/action-link';
 
 export function SiteFooter() {
   return (
@@ -17,7 +18,7 @@ export function SiteFooter() {
         <Link href="/">Explore</Link>
         <Link href="/affordability">Affordability</Link>
         <Link href="/compare">Compare</Link>
-        <Link href="/sell">List property</Link>
+        <TopLevelLink href="/sell">List property</TopLevelLink>
       </nav>
       <p className="footer-note">
         Demo estimates only. Confirm costs and loan eligibility independently.

@@ -10,15 +10,40 @@ export function ActionLink({
   className,
   variant = 'default',
   size = 'default',
-}: { href: string; children: ReactNode; className?: string } & VariantProps<
-  typeof buttonVariants
->) {
+  topLevel = false,
+}: {
+  href: string;
+  children: ReactNode;
+  className?: string;
+  topLevel?: boolean;
+} & VariantProps<typeof buttonVariants>) {
+  const styles = cn(buttonVariants({ variant, size }), className);
+  if (topLevel) {
+    return (
+      <a href={href} target="_top" className={styles}>
+        {children}
+      </a>
+    );
+  }
   return (
-    <Link
-      href={href}
-      className={cn(buttonVariants({ variant, size }), className)}
-    >
+    <Link href={href} className={styles}>
       {children}
     </Link>
+  );
+}
+
+export function TopLevelLink({
+  href,
+  children,
+  className,
+}: {
+  href: string;
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <a href={href} target="_top" className={className}>
+      {children}
+    </a>
   );
 }

@@ -144,7 +144,9 @@ export function SellerForm({ sellerName }: { sellerName: string }) {
           Buyers can now discover the listing in the owner-listed homes section.
         </p>
         <div>
-          <ActionLink href="/dashboard">Open seller dashboard</ActionLink>
+          <ActionLink href="/dashboard" topLevel>
+            Open seller dashboard
+          </ActionLink>
           <ActionLink variant="outline" href="/">
             Browse homes
           </ActionLink>

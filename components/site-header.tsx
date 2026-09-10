@@ -46,7 +46,7 @@ export function SiteHeader() {
         <ActionLink variant="ghost" className="saved-button" href="/saved">
           <Heart /> Saved
         </ActionLink>
-        <ActionLink className="list-button" href="/sell">
+        <ActionLink className="list-button" href="/sell" topLevel>
           List a property
         </ActionLink>
         <Sheet>
@@ -73,11 +73,17 @@ export function SiteHeader() {
                 { href: '/saved', label: 'Saved homes' },
                 { href: '/sell', label: 'List a property' },
                 { href: '/dashboard', label: 'Seller dashboard' },
-              ].map((item) => (
-                <Link key={item.href} href={item.href}>
-                  {item.label}
-                </Link>
-              ))}
+              ].map((item) =>
+                item.href === '/sell' || item.href === '/dashboard' ? (
+                  <a key={item.href} href={item.href} target="_top">
+                    {item.label}
+                  </a>
+                ) : (
+                  <Link key={item.href} href={item.href}>
+                    {item.label}
+                  </Link>
+                ),
+              )}
             </nav>
           </SheetContent>
         </Sheet>

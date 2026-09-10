@@ -45,7 +45,7 @@ export function CommunityListings() {
           <h2 id="owner-listed-heading">Recently listed Hyderabad homes</h2>
           <p>Properties published directly through HomeFit.</p>
         </div>
-        <ActionLink variant="outline" href="/sell">
+        <ActionLink variant="outline" href="/sell" topLevel>
           List your property
         </ActionLink>
       </div>
@@ -97,7 +97,9 @@ export function CommunityListings() {
               discover.
             </p>
           </div>
-          <ActionLink href="/sell">Add a property</ActionLink>
+          <ActionLink href="/sell" topLevel>
+            Add a property
+          </ActionLink>
         </div>
       )}
     </section>

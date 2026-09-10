@@ -53,7 +53,7 @@ export default async function DashboardPage() {
               place.
             </p>
           </div>
-          <ActionLink href="/sell">
+          <ActionLink href="/sell" topLevel>
             <Plus /> Add property
           </ActionLink>
         </div>
@@ -116,7 +116,7 @@ export default async function DashboardPage() {
                 <h2>Your properties</h2>
                 <p>Submitted and published listings</p>
               </div>
-              <ActionLink variant="outline" href="/sell">
+              <ActionLink variant="outline" href="/sell" topLevel>
                 <Plus /> New
               </ActionLink>
             </div>
@@ -162,7 +162,9 @@ export default async function DashboardPage() {
                   Add clear property details and a photo. Your draft stays
                   private until submitted.
                 </p>
-                <ActionLink href="/sell">List a property</ActionLink>
+                <ActionLink href="/sell" topLevel>
+                  List a property
+                </ActionLink>
               </div>
             )}
           </section>
