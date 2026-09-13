@@ -2,6 +2,7 @@ import { desc, eq } from 'drizzle-orm';
 import { getDb } from '@/db';
 import { listings } from '@/db/schema';
 import { getChatGPTUser } from '@/app/chatgpt-auth';
+import { isHyderabadCoordinate, type NearbyLocation } from '@/lib/location';
 
 type ListingPayload = {
   title?: unknown;
@@ -14,6 +15,10 @@ type ListingPayload = {
   areaSqft?: unknown;
   description?: unknown;
   imageUrl?: unknown;
+  latitude?: unknown;
+  longitude?: unknown;
+  resolvedAddress?: unknown;
+  nearby?: unknown;
 };
 const textField = (value: unknown, max: number) =>
   typeof value === 'string' ? value.trim().slice(0, max) : '';
@@ -23,6 +28,49 @@ const positiveInteger = (value: unknown, max: number) => {
     ? number
     : null;
 };
+
+const nearbyCategories = new Set([
+  'School',
+  'College',
+  'Hospital',
+  'Transit',
+  'Shopping',
+  'Park',
+]);
+
+function cleanNearby(value: unknown): NearbyLocation[] {
+  if (!Array.isArray(value)) return [];
+  return value.slice(0, 16).flatMap((item) => {
+    if (!item || typeof item !== 'object') return [];
+    const place = item as Record<string, unknown>;
+    const latitude = Number(place.latitude);
+    const longitude = Number(place.longitude);
+    const distanceKm = Number(place.distanceKm);
+    const name = textField(place.name, 100);
+    const category = textField(place.category, 20);
+    if (
+      !name ||
+      !nearbyCategories.has(category) ||
+      !Number.isFinite(latitude) ||
+      !Number.isFinite(longitude) ||
+      !isHyderabadCoordinate(latitude, longitude) ||
+      !Number.isFinite(distanceKm) ||
+      distanceKm < 0 ||
+      distanceKm > 20
+    )
+      return [];
+    return [
+      {
+        id: textField(place.id, 120) || crypto.randomUUID(),
+        name,
+        category: category as NearbyLocation['category'],
+        latitude,
+        longitude,
+        distanceKm: Number(distanceKm.toFixed(2)),
+      },
+    ];
+  });
+}
 
 export async function GET() {
   try {
@@ -57,10 +105,14 @@ export async function POST(request: Request) {
   const propertyType = textField(body.propertyType, 30);
   const description = textField(body.description, 1200);
   const imageUrl = textField(body.imageUrl, 500) || null;
+  const resolvedAddress = textField(body.resolvedAddress, 240) || null;
   const priceLakh = positiveInteger(body.priceLakh, 100000);
   const bedrooms = positiveInteger(body.bedrooms, 20);
   const bathrooms = positiveInteger(body.bathrooms, 20);
   const areaSqft = positiveInteger(body.areaSqft, 100000);
+  const latitude = Number(body.latitude);
+  const longitude = Number(body.longitude);
+  const nearby = cleanNearby(body.nearby);
   if (
     !title ||
     !locality ||
@@ -70,7 +122,8 @@ export async function POST(request: Request) {
     !priceLakh ||
     !bedrooms ||
     !bathrooms ||
-    !areaSqft
+    !areaSqft ||
+    !isHyderabadCoordinate(latitude, longitude)
   )
     return Response.json(
       { error: 'Complete every required property field.' },
@@ -90,13 +143,18 @@ export async function POST(request: Request) {
     areaSqft,
     description,
     imageUrl,
+    latitude,
+    longitude,
+    resolvedAddress,
+    nearbyJson: JSON.stringify(nearby),
     status: 'active',
     createdAt: Date.now(),
   };
   try {
     await getDb().insert(listings).values(record);
     return Response.json({ listing: record }, { status: 201 });
-  } catch {
+  } catch (error) {
+    console.error('Failed to save property listing', error);
     return Response.json(
       { error: 'The listing could not be saved. Please try again.' },
       { status: 503 },

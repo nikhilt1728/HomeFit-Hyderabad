@@ -8,6 +8,7 @@ import {
 } from '@/components/submitted-listing-detail';
 import { getDb } from '@/db';
 import { listings } from '@/db/schema';
+import type { NearbyLocation } from '@/lib/location';
 
 export const dynamic = 'force-dynamic';
 
@@ -32,11 +33,28 @@ export default async function ListingPage({
         areaSqft: listings.areaSqft,
         description: listings.description,
         imageUrl: listings.imageUrl,
+        latitude: listings.latitude,
+        longitude: listings.longitude,
+        resolvedAddress: listings.resolvedAddress,
+        nearbyJson: listings.nearbyJson,
       })
       .from(listings)
       .where(eq(listings.id, id))
       .limit(1);
-    if (row) listing = row;
+    if (row) {
+      let nearby: NearbyLocation[] = [];
+      try {
+        const parsed = JSON.parse(row.nearbyJson) as unknown;
+        if (Array.isArray(parsed)) nearby = parsed as NearbyLocation[];
+      } catch {
+        nearby = [];
+      }
+      const { nearbyJson: _nearbyJson, ...listingFields } = row;
+      listing = {
+        ...listingFields,
+        nearby,
+      };
+    }
   } catch {
     notFound();
   }

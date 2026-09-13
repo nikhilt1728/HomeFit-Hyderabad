@@ -7,10 +7,16 @@ import {
   ArrowRight,
   Building2,
   Check,
+  GraduationCap,
+  Hospital,
   ImagePlus,
+  LoaderCircle,
   MapPin,
+  RefreshCw,
+  School,
   ShieldCheck,
   Sparkles,
+  TrainFront,
 } from 'lucide-react';
 import { buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -23,11 +29,14 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { ActionLink } from '@/components/action-link';
+import { PinMap } from '@/components/pin-map';
+import { formatDistance, type NearbyLocation } from '@/lib/location';
 
 type FormState = {
   title: string;
   locality: string;
   address: string;
+  mapUrl: string;
   propertyType: string;
   priceLakh: string;
   bedrooms: string;
@@ -39,6 +48,7 @@ const initialForm: FormState = {
   title: '',
   locality: '',
   address: '',
+  mapUrl: '',
   propertyType: 'Apartment',
   priceLakh: '',
   bedrooms: '2',
@@ -47,14 +57,45 @@ const initialForm: FormState = {
   description: '',
 };
 
+type LocationResult = {
+  latitude: number;
+  longitude: number;
+  displayName: string;
+  nearby: NearbyLocation[];
+  warning?: string;
+};
+
+const nearbyIcons = {
+  School,
+  College: GraduationCap,
+  Hospital,
+  Transit: TrainFront,
+  Shopping: Building2,
+  Park: MapPin,
+};
+
 export function SellerForm({ sellerName }: { sellerName: string }) {
   const [step, setStep] = useState(1);
   const [form, setForm] = useState(initialForm);
   const [file, setFile] = useState<File | null>(null);
   const [error, setError] = useState('');
   const [status, setStatus] = useState<'idle' | 'saving' | 'success'>('idle');
-  const update = (key: keyof FormState, value: string) =>
+  const [location, setLocation] = useState<LocationResult | null>(null);
+  const [mapCenter, setMapCenter] = useState<{
+    latitude: number;
+    longitude: number;
+  } | null>(null);
+  const [locationStatus, setLocationStatus] = useState<
+    'idle' | 'loading' | 'confirmed' | 'adjusted'
+  >('idle');
+  const update = (key: keyof FormState, value: string) => {
     setForm((current) => ({ ...current, [key]: value }));
+    if (key === 'address' || key === 'locality' || key === 'mapUrl') {
+      setLocation(null);
+      setMapCenter(null);
+      setLocationStatus('idle');
+    }
+  };
   const preview = useMemo(
     () =>
       file ? URL.createObjectURL(file) : '/properties/interior-nallagandla.png',
@@ -63,8 +104,10 @@ export function SellerForm({ sellerName }: { sellerName: string }) {
   const stepOneValid =
     form.title.trim().length >= 4 &&
     form.locality &&
-    form.address.trim().length >= 8 &&
-    form.propertyType;
+    (form.address.trim().length >= 8 || form.mapUrl.trim().length >= 12) &&
+    form.propertyType &&
+    location &&
+    locationStatus === 'confirmed';
   const stepTwoValid =
     Number(form.priceLakh) > 0 &&
     Number(form.areaSqft) > 0 &&
@@ -73,13 +116,65 @@ export function SellerForm({ sellerName }: { sellerName: string }) {
     form.description.trim().length >= 40;
   const next = () => {
     if (step === 1 && !stepOneValid)
-      return setError('Complete the property name, location and address.');
+      return setError(
+        'Complete the home details, then find and confirm its map location.',
+      );
     if (step === 2 && !stepTwoValid)
       return setError(
         'Add valid home details and a description of at least 40 characters.',
       );
     setError('');
     setStep(Math.min(3, step + 1));
+  };
+
+  const resolveLocation = async (coordinates?: {
+    latitude: number;
+    longitude: number;
+  }) => {
+    if (!form.address.trim() && !form.mapUrl.trim()) {
+      setError('Enter a complete address or paste a Google Maps link.');
+      return;
+    }
+    setError('');
+    setLocationStatus('loading');
+    const response = await fetch('/api/location/resolve', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        address: form.address,
+        locality: form.locality,
+        mapUrl: form.mapUrl,
+        ...coordinates,
+      }),
+    }).catch(() => null);
+    const result = (await response?.json().catch(() => null)) as
+      | (LocationResult & { error?: string })
+      | null;
+    if (!response?.ok || !result) {
+      setError(
+        result?.error ?? 'The location could not be checked. Try again.',
+      );
+      setLocationStatus('idle');
+      return;
+    }
+    const confirmed = {
+      latitude: result.latitude,
+      longitude: result.longitude,
+      displayName: result.displayName,
+      nearby: result.nearby ?? [],
+      warning: result.warning,
+    };
+    setLocation(confirmed);
+    setMapCenter({
+      latitude: confirmed.latitude,
+      longitude: confirmed.longitude,
+    });
+    if (!form.address.trim() && confirmed.displayName)
+      setForm((current) => ({
+        ...current,
+        address: confirmed.displayName.slice(0, 180),
+      }));
+    setLocationStatus('confirmed');
   };
 
   const submit = async (event: SyntheticEvent<HTMLFormElement>) => {
@@ -119,6 +214,10 @@ export function SellerForm({ sellerName }: { sellerName: string }) {
         bathrooms: Number(form.bathrooms),
         areaSqft: Number(form.areaSqft),
         imageUrl,
+        latitude: location?.latitude,
+        longitude: location?.longitude,
+        resolvedAddress: location?.displayName,
+        nearby: location?.nearby ?? [],
       }),
     }).catch(() => null);
     if (!response?.ok) {
@@ -262,16 +361,113 @@ export function SellerForm({ sellerName }: { sellerName: string }) {
                 placeholder="Building, road, landmark and PIN code"
               />
             </label>
-            <div className="address-preview full">
-              <MapPin />
+            <label className="full map-link-field">
+              Google Maps link{' '}
+              <small>Optional if the address is complete</small>
+              <Input
+                type="url"
+                value={form.mapUrl}
+                onChange={(event) => update('mapUrl', event.target.value)}
+                placeholder="https://maps.app.goo.gl/..."
+              />
+            </label>
+            <div className="location-action full">
               <div>
-                <strong>Pin confirmation comes next</strong>
-                <p>
-                  We will use this address to prepare the route and nearby-place
-                  view.
-                </p>
+                <MapPin />
+                <span>
+                  <strong>
+                    {location
+                      ? 'Property location confirmed'
+                      : 'Confirm the exact location'}
+                  </strong>
+                  <small>
+                    We use free OpenStreetMap data to find nearby essentials.
+                  </small>
+                </span>
               </div>
+              <button
+                type="button"
+                className={buttonVariants({ variant: 'outline' })}
+                disabled={locationStatus === 'loading'}
+                onClick={() => void resolveLocation()}
+              >
+                {locationStatus === 'loading' ? (
+                  <>
+                    <LoaderCircle className="spin" /> Checking…
+                  </>
+                ) : location ? (
+                  <>
+                    <RefreshCw /> Check again
+                  </>
+                ) : (
+                  <>
+                    <MapPin /> Find location
+                  </>
+                )}
+              </button>
             </div>
+            {location && mapCenter && (
+              <div className="location-confirmation full">
+                <PinMap
+                  centerLatitude={mapCenter.latitude}
+                  centerLongitude={mapCenter.longitude}
+                  latitude={location.latitude}
+                  longitude={location.longitude}
+                  onChange={(latitude, longitude) => {
+                    setLocation((current) =>
+                      current
+                        ? { ...current, latitude, longitude, nearby: [] }
+                        : current,
+                    );
+                    setLocationStatus('adjusted');
+                  }}
+                />
+                <div className="confirmed-address">
+                  <Check />
+                  <span>
+                    <strong>{location.displayName || form.address}</strong>
+                    <small>
+                      {location.latitude.toFixed(5)},{' '}
+                      {location.longitude.toFixed(5)}
+                    </small>
+                  </span>
+                  {locationStatus === 'adjusted' && (
+                    <button
+                      type="button"
+                      className={buttonVariants({
+                        variant: 'outline',
+                        size: 'sm',
+                      })}
+                      onClick={() =>
+                        void resolveLocation({
+                          latitude: location.latitude,
+                          longitude: location.longitude,
+                        })
+                      }
+                    >
+                      <RefreshCw /> Refresh nearby
+                    </button>
+                  )}
+                </div>
+                {location.nearby.length > 0 && (
+                  <div className="seller-nearby">
+                    {location.nearby.slice(0, 6).map((place) => {
+                      const Icon = nearbyIcons[place.category];
+                      return (
+                        <span key={place.id}>
+                          <Icon />
+                          <b>{place.name}</b>
+                          <small>{formatDistance(place.distanceKm)}</small>
+                        </span>
+                      );
+                    })}
+                  </div>
+                )}
+                {location.warning && (
+                  <p className="location-warning">{location.warning}</p>
+                )}
+              </div>
+            )}
           </div>
         )}
         {step === 2 && (
@@ -391,8 +587,9 @@ export function SellerForm({ sellerName }: { sellerName: string }) {
             <div className="review-note">
               <ShieldCheck />
               <p>
-                <strong>Publish instantly</strong>You can edit or manage the
-                listing from your seller dashboard.
+                <strong>Location and nearby places saved</strong>
+                {location?.nearby.length ?? 0} useful places will appear with
+                this listing. You can manage it from your seller dashboard.
               </p>
             </div>
           </div>

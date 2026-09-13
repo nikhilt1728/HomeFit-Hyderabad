@@ -2,6 +2,7 @@ import {
   index,
   integer,
   primaryKey,
+  real,
   sqliteTable,
   text,
 } from 'drizzle-orm/sqlite-core';
@@ -22,6 +23,10 @@ export const listings = sqliteTable(
     areaSqft: integer('area_sqft').notNull(),
     description: text('description').notNull(),
     imageUrl: text('image_url'),
+    latitude: real('latitude'),
+    longitude: real('longitude'),
+    resolvedAddress: text('resolved_address'),
+    nearbyJson: text('nearby_json').notNull().default('[]'),
     status: text('status').notNull().default('active'),
     createdAt: integer('created_at').notNull(),
   },

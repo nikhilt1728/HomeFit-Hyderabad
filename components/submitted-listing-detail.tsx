@@ -9,15 +9,19 @@ import {
   BedDouble,
   Building2,
   CalendarDays,
+  CarFront,
   Check,
+  GraduationCap,
   Hospital,
   IndianRupee,
   MapPin,
+  Navigation,
   Route,
   School,
   ShoppingBasket,
   Sparkles,
   TrainFront,
+  Trees,
 } from 'lucide-react';
 import { ActionLink } from '@/components/action-link';
 import { Button } from '@/components/ui/button';
@@ -33,6 +37,8 @@ import {
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { inr, monthlyEmi } from '@/lib/finance';
+import { PinMap } from '@/components/pin-map';
+import { formatDistance, type NearbyLocation } from '@/lib/location';
 
 export type SubmittedListing = {
   id: string;
@@ -46,6 +52,10 @@ export type SubmittedListing = {
   areaSqft: number;
   description: string;
   imageUrl: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  resolvedAddress: string | null;
+  nearby: NearbyLocation[];
 };
 
 const nearbyCategories = [
@@ -54,6 +64,15 @@ const nearbyCategories = [
   { label: 'Metro stations', Icon: TrainFront },
   { label: 'Daily shopping', Icon: ShoppingBasket },
 ];
+
+const nearbyIcons = {
+  School,
+  College: GraduationCap,
+  Hospital,
+  Transit: TrainFront,
+  Shopping: ShoppingBasket,
+  Park: Trees,
+};
 
 export function SubmittedListingDetail({
   listing,
@@ -64,11 +83,43 @@ export function SubmittedListingDetail({
     'idle' | 'saving' | 'success' | 'error'
   >('idle');
   const [visitError, setVisitError] = useState('');
-  const destination = useMemo(
-    () => encodeURIComponent(listing.address),
-    [listing.address],
+  const [origin, setOrigin] = useState('');
+  const [travelMode, setTravelMode] = useState<'driving' | 'walking'>(
+    'driving',
   );
+  const [locationStatus, setLocationStatus] = useState(
+    'Use my current location',
+  );
+  const destination =
+    listing.latitude != null && listing.longitude != null
+      ? `${listing.latitude},${listing.longitude}`
+      : listing.address;
+  const directionsUrl = useMemo(() => {
+    const params = new URLSearchParams({
+      api: '1',
+      destination,
+      travelmode: travelMode,
+    });
+    if (origin) params.set('origin', origin);
+    return `https://www.google.com/maps/dir/?${params.toString()}`;
+  }, [destination, origin, travelMode]);
   const emi = monthlyEmi(listing.priceLakh * 100000 * 0.8, 8.25, 20);
+
+  const useLocation = () => {
+    if (!navigator.geolocation) {
+      setLocationStatus('Location is not supported');
+      return;
+    }
+    setLocationStatus('Finding your location…');
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) => {
+        setOrigin(`${coords.latitude},${coords.longitude}`);
+        setLocationStatus('Current location selected');
+      },
+      () => setLocationStatus('Allow location access to continue'),
+      { enableHighAccuracy: false, timeout: 8000 },
+    );
+  };
 
   const submitVisit = async (event: SyntheticEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -212,27 +263,80 @@ export function SubmittedListingDetail({
           </section>
           <section className="content-card">
             <p className="eyebrow compact">DAILY ESSENTIALS</p>
-            <h2>Explore useful places nearby</h2>
-            <p className="body-copy">
-              Open a live map search around the property address.
-            </p>
-            <div className="nearby-search-grid">
-              {nearbyCategories.map(({ label, Icon }) => (
-                <a
-                  key={label}
-                  href={`https://www.google.com/maps/search/${encodeURIComponent(`${label} near ${listing.address}`)}`}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  <Icon />
-                  <span>
-                    <strong>{label}</strong>
-                    <small>Search around {listing.locality}</small>
-                  </span>
-                  <Route />
-                </a>
-              ))}
-            </div>
+            <h2>Useful places around this home</h2>
+            {listing.nearby.length > 0 ? (
+              <>
+                <p className="body-copy">
+                  Found from the confirmed property pin and saved with the
+                  listing.
+                </p>
+                <div className="submitted-nearby-layout">
+                  <div className="saved-nearby-list">
+                    {listing.nearby.map((place) => {
+                      const Icon = nearbyIcons[place.category];
+                      const routeParams = new URLSearchParams({
+                        api: '1',
+                        origin: destination,
+                        destination: `${place.latitude},${place.longitude}`,
+                        travelmode: 'walking',
+                      });
+                      return (
+                        <a
+                          key={place.id}
+                          href={`https://www.google.com/maps/dir/?${routeParams.toString()}`}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          <span className="place-icon">
+                            <Icon />
+                          </span>
+                          <span>
+                            <strong>{place.name}</strong>
+                            <small>
+                              {place.category} · about{' '}
+                              {formatDistance(place.distanceKm)} away
+                            </small>
+                          </span>
+                          <Route />
+                        </a>
+                      );
+                    })}
+                  </div>
+                  {listing.latitude != null && listing.longitude != null && (
+                    <PinMap
+                      centerLatitude={listing.latitude}
+                      centerLongitude={listing.longitude}
+                      latitude={listing.latitude}
+                      longitude={listing.longitude}
+                    />
+                  )}
+                </div>
+              </>
+            ) : (
+              <>
+                <p className="body-copy">
+                  This older listing does not have a confirmed pin yet. Open a
+                  live search around its address.
+                </p>
+                <div className="nearby-search-grid">
+                  {nearbyCategories.map(({ label, Icon }) => (
+                    <a
+                      key={label}
+                      href={`https://www.google.com/maps/search/${encodeURIComponent(`${label} near ${listing.address}`)}`}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      <Icon />
+                      <span>
+                        <strong>{label}</strong>
+                        <small>Search around {listing.locality}</small>
+                      </span>
+                      <Route />
+                    </a>
+                  ))}
+                </div>
+              </>
+            )}
           </section>
         </div>
         <aside className="submitted-side">
@@ -258,12 +362,34 @@ export function SubmittedListingDetail({
               <Route />
               <span>
                 <strong>Route from your home</strong>
-                <small>Choose your starting point in Google Maps.</small>
+                <small>
+                  Use your location or choose a start point in Google Maps.
+                </small>
               </span>
             </div>
+            <fieldset className="route-mode-toggle">
+              <legend className="sr-only">Travel mode</legend>
+              <button
+                type="button"
+                className={travelMode === 'driving' ? 'active' : ''}
+                onClick={() => setTravelMode('driving')}
+              >
+                <CarFront /> Drive
+              </button>
+              <button
+                type="button"
+                className={travelMode === 'walking' ? 'active' : ''}
+                onClick={() => setTravelMode('walking')}
+              >
+                <Navigation /> Walk
+              </button>
+            </fieldset>
+            <Button variant="outline" onClick={useLocation}>
+              <Navigation /> {locationStatus}
+            </Button>
             <a
               className="route-external primary-wide"
-              href={`https://www.google.com/maps/dir/?api=1&destination=${destination}`}
+              href={directionsUrl}
               target="_blank"
               rel="noreferrer"
             >

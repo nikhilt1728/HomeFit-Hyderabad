@@ -8,6 +8,13 @@
       "when": 1789013650854,
       "tag": "0000_third_raza",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1789306875507,
+      "tag": "0001_open_mysterio",
+      "breakpoints": true
     }
   ]
 }
